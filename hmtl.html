@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Integration Calculator</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --accent: rgba(37, 99, 235, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+
+        header {
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            color: #0f172a;
+            margin-bottom: 0.5rem;
+        }
+
+        p {
+            color: #64748b;
+            font-size: 0.95rem;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (min-width: 768px) {
+            .layout {
+                grid-template-columns: 300px 1fr;
+            }
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+            background: #f1f5f9;
+            padding: 1.2rem;
+            border-radius: 8px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        select, input {
+            padding: 0.6rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        select:focus, input:focus {
+            border-color: var(--primary);
+        }
+
+        .visualizer-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 1rem;
+        }
+
+        canvas {
+            width: 100%;
+            max-width: 500px;
+            height: 350px;
+            background: #fafafa;
+            border-radius: 6px;
+            border: 1px solid #f1f5f9;
+        }
+
+        .results {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: #e0f2fe;
+            border-radius: 6px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .results h3 {
+            color: #0369a1;
+            font-size: 1.1rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .results p {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #0c4a6e;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Integration Animation Calculator</h1>
+        <p>Visualizing the definite integral as the area under a curve using Riemann Sums</p>
+    </header>
+
+    <div class="layout">
+        <!-- Sidebar Controls -->
+        <div class="controls">
+            <div class="input-group">
+                <label for="function-select">Choose Function $f(x)$</label>
+                <select id="function-select">
+                    <option value="x2">f(x) = x²</option>
+                    <option value="sin">f(x) = sin(x) + 1.5</option>
+                    <option value="exp">f(x) = 0.5 * e^x</option>
+                    <option value="poly">f(x) = -0.5x² + 2x + 1</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <label for="input-a">Lower Bound (a)</label>
+                <input type="number" id="input-a" value="0" step="0.5">
+            </div>
+
+            <div class="input-group">
+                <label for="input-b">Upper Bound (b)</label>
+                <input type="number" id="input-b" value="4" step="0.5">
+            </div>
+
+            <div class="input-group">
+                <label for="input-n">Number of Rectangles ($n$)</label>
+                <input type="range" id="input-n" min="4" max="100" value="20" step="1">
+                <span id="n-val" style="text-align: right; font-size: 0.85rem; font-weight: bold;">20</span>
+            </div>
+        </div>
+
+        <!-- Animation Canvas and Output -->
+        <div class="visualizer-container">
+            <canvas id="plotCanvas"></canvas>
+            <div class="results">
+                <h3>Calculated Area (Approximate)</h3>
+                <p id="area-display">0.0000</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('plotCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Control Elements
+    const funcSelect = document.getElementById('function-select');
+    const inputA = document.getElementById('input-a');
+    const inputB = document.getElementById('input-b');
+    const inputN = document.getElementById('input-n');
+    const nValDisplay = document.getElementById('n-val');
+    const areaDisplay = document.getElementById('area-display');
+
+    // Resize canvas based on high DPI screens
+    function setupCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * window.devicePixelRatio;
+        canvas.height = rect.height * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+
+    // Mathematical Functions Mapping
+    const functions = {
+        x2: (x) => x * x,
+        sin: (x) => Math.sin(x) + 1.5,
+        exp: (x) => 0.5 * Math.exp(x),
+        poly: (x) => -0.5 * x * x + 2 * x + 1
+    };
+
+    // Global App Configuration for Coordinate Mapping
+    const graph = {
+        minX: -1,
+        maxX: 6,
+        minY: -0.5,
+        maxY: 5
+    };
+
+    // Helper functions to map Math coordinates to Pixel coordinates
+    function toPixelX(x, width) {
+        return ((x - graph.minX) / (graph.maxX - graph.minX)) * width;
+    }
+
+    function toPixelY(y, height) {
+        return height - ((y - graph.minY) / (graph.maxY - graph.minY)) * height;
+    }
+
+    // Drawing Logic
+    function draw() {
+        const width = canvas.getBoundingClientRect().width;
+        const height = canvas.getBoundingClientRect().height;
+        
+        ctx.clearRect(0, 0, width, height);
+
+        const selectedFuncKey = funcSelect.value;
+        const f = functions[selectedFuncKey];
+        const a = parseFloat(inputA.value);
+        const b = parseFloat(inputB.value);
+        const n = parseInt(inputN.value);
+
+        nValDisplay.textContent = n;
+
+        // 1. Draw Grid Lines & Axes
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        
+        // X Axis
+        const yZero = toPixelY(0, height);
+        ctx.beginPath();
+        ctx.moveTo(0, yZero);
+        ctx.lineTo(width, yZero);
+        ctx.stroke();
+
+        // Y Axis
+        const xZero = toPixelX(0, width);
+        ctx.beginPath();
+        ctx.moveTo(xZero, 0);
+        ctx.lineTo(xZero, height);
+        ctx.stroke();
+
+        // 2. Draw Riemann Sum Rectangles (Left endpoint rule used here for clarity)
+        const dx = (b - a) / n;
+        let totalArea = 0;
+
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.4)';
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.7)';
+        ctx.lineWidth = 1.5;
+
+        for (let i = 0; i < n; i++) {
+            const xLeft = a + i * dx;
+            const yVal = f(xLeft);
+            
+            totalArea += yVal * dx;
+
+            const pX = toPixelX(xLeft, width);
+            const pY = toPixelY(yVal, height);
+            const pW = toPixelX(a + (i + 1) * dx, width) - pX;
+            const pH = yZero - pY;
+
+            ctx.fillRect(pX, pY, pW, pH);
+            ctx.strokeRect(pX, pY, pW, pH);
+        }
+
+        // Update Text Output
+        areaDisplay.textContent = totalArea.toFixed(4);
+
+        // 3. Draw Continuous Function Curve
+        ctx.beginPath();
+        ctx.strokeStyle = '#dc2626'; // Red Line
+        ctx.lineWidth = 3;
+
+        const steps = 200;
+        const stepSize = (graph.maxX - graph.minX) / steps;
+        
+        for (let i = 0; i <= steps; i++) {
+            const x = graph.minX + i * stepSize;
+            const y = f(x);
+            const px = toPixelX(x, width);
+            const py = toPixelY(y, height);
+
+            if (i === 0) {
+                ctx.moveTo(px, py);
+            } else {
+                ctx.lineTo(px, py);
+            }
+        }
+        ctx.stroke();
+
+        // 4. Mark Bounds 'a' and 'b' on X axis
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        
+        ctx.fillText('a', toPixelX(a, width), yZero + 15);
+        ctx.fillText('b', toPixelX(b, width), yZero + 15);
+    }
+
+    // Event Listeners to force automatic recalculation/re-rendering
+    [funcSelect, inputA, inputB, inputN].forEach(element => {
+        element.addEventListener('input', draw);
+    });
+
+    window.addEventListener('resize', () => {
+        setupCanvas();
+        draw();
+    });
+
+    // Initial Trigger
+    setupCanvas();
+    setTimeout(draw, 100); // Small delay guarantees layout stability before drawing
+</script>
+
+</body>
+</html>
